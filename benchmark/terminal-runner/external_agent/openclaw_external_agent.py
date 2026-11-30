@@ -623,7 +623,7 @@ class OpenClawExternalAgent(BaseAgent):
             }
 
         # Collect per-round token usage from OpenClaw session JSONL.
-        session_token_report = self._collect_session_tokens(profile_config_dir, agent_id)
+        session_token_report = self._collect_session_tokens(profile_config_dir, agent_id, oc_session_id)
         if session_token_report:
             final_result["session_tokens"] = session_token_report
 
@@ -636,14 +636,19 @@ class OpenClawExternalAgent(BaseAgent):
     # Session token collection
     # ==================================================================
 
-    def _collect_session_tokens(self, profile_dir: str, agent_id: str) -> dict[str, Any] | None:
+    def _collect_session_tokens(
+        self, profile_dir: str, agent_id: str, session_id: str | None = None,
+    ) -> dict[str, Any] | None:
         """Read OpenClaw session JSONL and extract per-round token usage."""
         sessions_dir = os.path.join(profile_dir, "agents", agent_id, "sessions")
         jsonl_files = sorted(glob.glob(os.path.join(sessions_dir, "*.jsonl")))
+        if session_id:
+            jsonl_files = [path for path in jsonl_files
+                           if os.path.basename(path) == f"{session_id}.jsonl"]
         if not jsonl_files:
             return None
 
-        # Use the most recent session file (by mtime).
+        # Older responses may not identify the session. Use mtime as a fallback.
         jsonl_path = max(jsonl_files, key=os.path.getmtime)
 
         rounds: list[dict[str, Any]] = []

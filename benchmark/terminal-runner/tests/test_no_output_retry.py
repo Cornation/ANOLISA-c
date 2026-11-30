@@ -165,3 +165,52 @@ def test_ordinary_failure_is_not_retried(runner: Any) -> None:
     result, commands = _run_loop(runner, [(2, "", "ordinary failure")])
     assert result["returncode"] == 2
     assert len(commands) == 1
+
+
+@pytest.mark.parametrize("has_session", [True, False])
+def test_report_uses_returned_session_identity(
+    runner: Any, monkeypatch, has_session: bool
+) -> None:
+    async def execute(environment, command):
+        return types.SimpleNamespace(exit_code=0, stdout="done", stderr="")
+
+    def respond(agent, cmd, extra_env=None):
+        sessions = Path.home() / ".openclaw-fixture" / "agents" / "main" / "sessions"
+        sessions.mkdir(parents=True, exist_ok=True)
+        for name, count in [("fixture-session", 5), ("other-session", 90)]:
+            if name == "fixture-session" and not has_session:
+                continue
+            path = sessions / (name + ".jsonl")
+            path.write_text(
+                json.dumps(
+                    {
+                        "type": "message",
+                        "message": {
+                            "role": "assistant",
+                            "usage": {
+                                "input": count,
+                                "output": 1,
+                                "totalTokens": count + 1,
+                            },
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            stamp = 1000 + count
+            runner.os.utime(path, (stamp, stamp))
+        return _reply(
+            "TASK_COMPLETE" if "--session-id" in cmd else "```bash\nprintf done\n```"
+        )
+
+    monkeypatch.setattr(runner.OpenClawExternalAgent, "_sync_run_openclaw", respond)
+    agent = runner.OpenClawExternalAgent()
+    agent._env_exec = execute
+    agent._profile_name = "fixture"
+    agent._harbor_container_id = "fixture-container"
+    result = asyncio.run(agent._run_agent_loop("fixture", object()))
+    assert result["returncode"] == 0
+    if has_session:
+        assert result["session_tokens"]["total_tokens"] == 6
+    else:
+        assert "session_tokens" not in result
