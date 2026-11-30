@@ -243,3 +243,17 @@ def test_symlink_trace_keeps_link_and_updates_target(
         json.loads(trace.read_text(encoding="utf-8").splitlines()[-1])["type"]
         == "grading_result"
     )
+
+
+def test_mismatched_task_leaves_previous_grade_intact(
+    grader_module: ModuleType, trace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    original = trace.read_bytes()
+    monkeypatch.setattr(
+        grader_module.TaskDefinition,
+        "from_yaml",
+        lambda path: SimpleNamespace(task_id="T002"),
+    )
+    with pytest.raises(ValueError, match="T001.*T002"):
+        grader_module.grade_trace(str(trace), "other-task.yaml")
+    assert trace.read_bytes() == original
