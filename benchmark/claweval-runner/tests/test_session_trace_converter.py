@@ -550,3 +550,36 @@ class TestMcporterDispatchStatus:
         events = self._convert(tmp_path, "Error: unknown tool: nope")
 
         assert self._virtual_dispatch(events)["response_status"] == 500
+
+
+def test_final_answer_keeps_all_text_from_last_reply(tmp_path: Path) -> None:
+    from ce_runner.session_trace_converter import convert_session_to_trace
+
+    source = tmp_path / "session.jsonl"
+    output = tmp_path / "trace.jsonl"
+    contents = [
+        [{"type": "text", "text": "Earlier draft"}],
+        [
+            {"type": "text", "text": "Finding A"},
+            {"type": "thinking", "thinking": "private"},
+            {"type": "text", "text": "Finding B"},
+        ],
+    ]
+    source.write_text(
+        "\n".join(
+            json.dumps(
+                {
+                    "type": "message",
+                    "message": {
+                        "role": "assistant",
+                        "content": blocks,
+                    },
+                }
+            )
+            for blocks in contents
+        ),
+        encoding="utf-8",
+    )
+    convert_session_to_trace(str(source), {"task_id": "T001"}, str(output))
+    end = json.loads(output.read_text(encoding="utf-8").splitlines()[-1])
+    assert end["final_text"].splitlines() == ["Finding A", "Finding B"]
