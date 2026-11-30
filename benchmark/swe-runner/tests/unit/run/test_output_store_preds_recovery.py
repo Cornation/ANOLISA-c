@@ -69,3 +69,24 @@ class TestTruncatedPredictionsFile:
         store.write_prediction(_prediction("django__django-1"))
 
         assert [path.name for path in store.output_dir.iterdir()] == ["preds.json"]
+
+
+def test_prediction_read_failure_preserves_other_patches(store, monkeypatch):
+    store.write_prediction(_prediction("first", "previous patch"))
+    path = store.predictions_path
+    original = path.read_bytes()
+    read = type(path).read_text
+
+    def fail_read(candidate, *args, **kwargs):
+        if candidate == path:
+            raise PermissionError("unreadable predictions")
+        return read(candidate, *args, **kwargs)
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(type(path), "read_text", fail_read)
+        with pytest.raises(PermissionError, match="unreadable predictions"):
+            store.write_prediction(_prediction("next"))
+
+    assert path.read_bytes() == original
+    store.write_prediction(_prediction("next"))
+    assert set(json.loads(path.read_text(encoding="utf-8"))) == {"first", "next"}
