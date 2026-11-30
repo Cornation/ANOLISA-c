@@ -550,3 +550,44 @@ class TestMcporterDispatchStatus:
         events = self._convert(tmp_path, "Error: unknown tool: nope")
 
         assert self._virtual_dispatch(events)["response_status"] == 500
+
+
+@pytest.mark.parametrize("tool_round", [False, True])
+def test_trace_counts_final_model_response(tmp_path: Path, tool_round: bool) -> None:
+    from ce_runner.session_trace_converter import convert_session_to_trace
+
+    messages = [
+        {"role": "user", "content": [{"type": "text", "text": "Find the answer"}]}
+    ]
+    messages.append({"role": "assistant", "stopReason": "error", "content": []})
+    if tool_round:
+        messages.extend(
+            [
+                {
+                    "role": "assistant",
+                    "content": [{"type": "toolCall", "id": "c", "name": "lookup"}],
+                },
+                {
+                    "role": "toolResult",
+                    "toolCallId": "c",
+                    "content": [{"type": "text", "text": "42"}],
+                },
+            ]
+        )
+    messages.append({"role": "assistant", "content": [{"type": "text", "text": "42"}]})
+    source, output = tmp_path / "session.jsonl", tmp_path / "trace.jsonl"
+    source.write_text(
+        "\n".join(
+            json.dumps({"type": "message", "message": message}) for message in messages
+        ),
+        encoding="utf-8",
+    )
+    summary = convert_session_to_trace(str(source), {"task_id": "T001"}, str(output))
+    end = json.loads(output.read_text(encoding="utf-8").splitlines()[-1])
+    expected = 2 if tool_round else 1
+    assert (
+        summary["turns"]
+        == end["total_turns"]
+        == end["scores"]["efficiency_turns"]
+        == expected
+    )
