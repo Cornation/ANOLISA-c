@@ -84,3 +84,38 @@ def test_saved_prediction_applies_byte_for_byte(
     git(checkout, "apply", "--whitespace=nowarn", "-", payload=submitted)
     assert (checkout / "module.py").read_bytes() == after
     assert not (checkout / "notes.md").exists()
+
+
+@pytest.mark.parametrize("include_source", [False, True])
+def test_display_textconv_never_enters_evaluator_input(repository: Path, tmp_path: Path, include_source: bool) -> None:
+    # The repository declares a UTF-16 diff driver. A developer may have its
+    # human-readable conversion configured when the local runner stages a fix.
+    (repository / ".gitattributes").write_text("*.data diff=wide\n")
+    git(repository, "config", "diff.wide.textconv", "iconv -f UTF-16LE -t UTF-8")
+    wide = repository / "wide.data"
+    wide.write_bytes("old title\n".encode("utf-16le"))
+    source = repository / "module.py"
+    source.write_text("before = 1\n")
+    git(repository, "add", ".")
+    git(repository, "commit", "--quiet", "-m", "base")
+    base = git(repository, "rev-parse", "HEAD").decode().strip()
+    wide.write_bytes("new title\n".encode("utf-16le"))
+    if include_source:
+        source.write_text("after = 2\n")
+
+    patch = extract_patch(repository, instance_id="wide", base_revision=base)
+    # Confirm that this checkout really does render the human-readable hunk.
+    assert b"+new title" in git(repository, "diff", "--cached", "--", "wide.data")
+    if not include_source:
+        assert patch is None
+        return
+    assert patch is not None
+    store = RunOutputStore(tmp_path / "predictions")
+    store.write_prediction(Prediction(instance_id="wide", model_name_or_path="demo", model_patch=patch))
+    submitted = json.loads(store.predictions_path.read_bytes())["wide"]["model_patch"]
+    checkout = tmp_path / "evaluation"
+    git(repository, "worktree", "add", "--quiet", "--detach", str(checkout), base)
+    git(checkout, "apply", "-", payload=submitted.encode())
+    assert "wide.data" not in submitted
+    assert (checkout / "module.py").read_text() == "after = 2\n"
+    assert (checkout / "wide.data").read_bytes() == "old title\n".encode("utf-16le")
