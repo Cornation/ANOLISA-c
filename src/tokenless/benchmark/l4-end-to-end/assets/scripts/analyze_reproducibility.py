@@ -180,13 +180,13 @@ def main():
                         }
                     )
             present[host] = sorted(cells)
-            common = (
-                set.intersection(*(set(c) for c in cells.values())) if cells else set()
-            )
-            for iid in sorted(common):
-                obs = [cells[r][iid] for r in sorted(cells)]
-                if len(obs) >= 2:
-                    series.append(obs)
+            # A report can exclude a different bad billing observation each repeat.
+            # Compare the remaining observations within the same host and instance.
+            observations = {}
+            for repeat in sorted(cells):
+                for iid, values in cells[repeat].items():
+                    observations.setdefault(iid, []).append(values)
+            series.extend(values for values in observations.values() if len(values) >= 2)
         coverage[arm] = present
         per_arm[arm] = summarise(series) if series else {"instances_compared": 0}
 
