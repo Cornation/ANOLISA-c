@@ -174,6 +174,12 @@ def load_reports(evals: str, runs: str | None = None, allow_legacy: bool = False
             if selected is not None
             else set(doc.get("unresolved_ids") or [])
         )
+        errors = set(doc.get("error_ids") or [])
+        if errors & resolved or (selected is not None and not errors <= selected):
+            raise SystemExit(f"evaluation error IDs conflict with selected or resolved IDs: {path}")
+        # The harness reports an error when it could not obtain a grading verdict.
+        # Keep genuine no-patch attempts in the selected denominator.
+        unresolved -= errors
         run_key = os.path.abspath(run_dir)
         if run_key in seen_runs:
             raise SystemExit(
@@ -183,8 +189,8 @@ def load_reports(evals: str, runs: str | None = None, allow_legacy: bool = False
         out.append(
             {
                 "host": host,
-                "evaluation_status": "scored",
-                "unscored": [],
+                "evaluation_status": "partial" if errors else "scored",
+                "unscored": sorted(errors),
                 "selected": len(selected) if selected is not None else None,
                 "prediction_verification": "current"
                 if verified
@@ -196,7 +202,7 @@ def load_reports(evals: str, runs: str | None = None, allow_legacy: bool = False
                 "resolved": sorted(resolved),
                 "unresolved": sorted(unresolved),
                 "empty_patch": sorted(doc.get("empty_patch_ids") or []),
-                "error": sorted(doc.get("error_ids") or []),
+                "error": sorted(errors),
             }
         )
     out.extend(unscored_cells(evals, runs, seen_runs))

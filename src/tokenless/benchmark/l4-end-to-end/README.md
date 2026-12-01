@@ -503,6 +503,11 @@ and suppress the pooled rate. Every retry archives the old run tree before
 creating new predictions, results and profiles. A newly started but unfinished
 sweep invalidates its prior clean verdict, report and scoring marker.
 
+A verified SWE-bench report may still list individual tasks in `error_ids`.
+Those tasks have no grading verdict. They appear in `unscored_ids`, suppress
+the repeat and pooled solve rates for their arm, and do not enter the model's
+failure ranking. The report retains completed verdicts from the same cell.
+
 ## Inputs this repository does not contain
 
 The per-instance prompt corpus lives in a separate internal `swe-runner` clone,
