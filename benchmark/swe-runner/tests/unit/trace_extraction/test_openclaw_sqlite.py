@@ -287,3 +287,38 @@ def test_required_billing_fields_never_become_fabricated_zeroes(
         connection.execute(f"UPDATE {table} SET event_json = ? WHERE event_json LIKE '%usage%'", (json.dumps(event),))
     with pytest.raises(SqliteUsageError, match="billing field"):
         read_store_usage(store)
+
+
+@pytest.mark.parametrize("second_billed", [False, True])
+def test_cli_does_not_assign_two_sessions_to_one_token_total(tmp_path: Path, second_billed: bool) -> None:
+    from typer.testing import CliRunner
+
+    from swe_runner.cli import app
+
+    profiles = tmp_path / "profiles"
+    store = _write_store(
+        _profile_store(profiles, "owner__repo-7"),
+        turns=[{"input": 70, "output": 20, "cacheRead": 10}],
+        aggregate=None,
+        session_id="session-first",
+    )
+    # Another session may have been initialized without ever reaching the model.
+    # Only a session contributing billable turns makes the total ambiguous.
+    event = (
+        _turn_event(input_tokens=13, output_tokens=2, cache_read=3)
+        if second_billed
+        else json.dumps({"message": {"role": "user", "content": "follow-up"}})
+    )
+    with sqlite3.connect(store) as db:
+        db.execute("INSERT INTO transcript_events VALUES (?, ?, ?, ?)", ("session-next", 1, event, "2026-08-01"))
+    output = tmp_path / "report.json"
+    result = CliRunner().invoke(app, ["token-report", "--profiles-dir", str(profiles), "--arm", "a", "-o", str(output)])
+    if second_billed:
+        assert result.exit_code == 1
+        assert "multiple billed sessions" in result.output
+        assert not output.exists()
+    else:
+        assert result.exit_code == 0
+        report = json.loads(output.read_text())
+        assert report["instances"]["owner__repo-7"]["session_id"] == "session-first"
+        assert (report["totals"]["requests"], report["totals"]["prompt_tokens"]) == (1, 80)

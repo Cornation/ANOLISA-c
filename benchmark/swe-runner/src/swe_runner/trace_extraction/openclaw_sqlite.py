@@ -174,6 +174,11 @@ def _read_turns(connection: sqlite3.Connection) -> tuple[str, list[TurnUsage]]:
         if not isinstance(usage, dict):
             continue
         if isinstance(raw_session_id, str) and raw_session_id:
+            if session_id and raw_session_id != session_id:
+                raise SqliteUsageError(
+                    f"multiple billed sessions in one agent store: {session_id!r} and {raw_session_id!r}; "
+                    "per-instance attribution needs one session"
+                )
             session_id = raw_session_id
         model = message.get("model")
         turns.append(
