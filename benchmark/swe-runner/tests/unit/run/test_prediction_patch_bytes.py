@@ -84,3 +84,30 @@ def test_saved_prediction_applies_byte_for_byte(
     git(checkout, "apply", "--whitespace=nowarn", "-", payload=submitted)
     assert (checkout / "module.py").read_bytes() == after
     assert not (checkout / "notes.md").exists()
+
+
+@pytest.mark.parametrize("setting", ["diff.noprefix", "diff.mnemonicPrefix"])
+def test_prediction_paths_ignore_display_prefix_preferences(repository: Path, tmp_path: Path, setting: str) -> None:
+    (repository / "pkg").mkdir()
+    module = repository / "pkg/module.py"
+    module.write_text("old\n", encoding="utf-8")
+    git(repository, "add", ".")
+    git(repository, "commit", "--quiet", "-m", "base")
+    base = git(repository, "rev-parse", "HEAD").decode().strip()
+
+    git(repository, "config", setting, "true")
+    module.write_text("new\n", encoding="utf-8")
+    # A new root-level verification script is useful during the run, but is
+    # excluded from predictions. It must not appear in the evaluator checkout.
+    (repository / "verify_local.py").write_text("print('smoke')\n", encoding="utf-8")
+    patch = extract_patch(repository, instance_id="case-a", base_revision=base)
+    assert patch is not None
+    store = RunOutputStore(tmp_path / "output")
+    store.write_prediction(Prediction(instance_id="case-a", model_name_or_path="demo", model_patch=patch))
+    submitted = json.loads(store.predictions_path.read_bytes())["case-a"]["model_patch"].encode("utf-8")
+
+    checkout = tmp_path / "evaluator"
+    git(repository, "worktree", "add", "--quiet", "--detach", str(checkout), base)
+    git(checkout, "apply", "-", payload=submitted)
+    assert (checkout / "pkg/module.py").read_text(encoding="utf-8") == "new\n"
+    assert not (checkout / "verify_local.py").exists()

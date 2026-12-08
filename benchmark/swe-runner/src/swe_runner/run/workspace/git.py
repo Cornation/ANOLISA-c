@@ -114,7 +114,12 @@ def cached_diff(
     pathspecs: Sequence[str] = (),
 ) -> str:
     """Return the cached text diff for *work_dir*."""
-    args = ["diff", "--cached", "--no-color", "--no-ext-diff", "--no-textconv"]
+    # This patch is consumed by the path filter and the evaluator's git apply.
+    # Do not inherit the user's optional no-prefix or mnemonic display format.
+    args = [
+        "diff", "--cached", "--src-prefix=a/", "--dst-prefix=b/",
+        "--no-color", "--no-ext-diff", "--no-textconv",
+    ]
     if base_revision:
         args.append(base_revision)
     args.extend(["--", ".", *pathspecs])
