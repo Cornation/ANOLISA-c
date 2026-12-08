@@ -80,6 +80,9 @@ bash scripts/benchmark/single_run/run.sh \
 
 ## 5. 查看结果
 
+在 HTTP/2 测试中，`sent_requests` 统计 h2load 实际发出的请求数。HTTP 成功数统计已完成的 2xx 响应。
+如果日志无法区分已完成的 2xx 响应和重定向，报告用破折号表示，JSON 中的成功率和错误率为 `null`。
+
 | 产物 | 内容 |
 | --- | --- |
 | `benchmark-report.md` | 可读的负载、资源和可选采集校验报告。 |

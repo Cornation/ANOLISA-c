@@ -25,7 +25,7 @@ def summarize_h2load(path: Path | None) -> dict[str, Any]:
     result: dict[str, Any] = {
         "available": False,
         "requests": 0,
-        "http_success": 0,
+        "http_success": None,
         "timeouts": 0,
         "throughput": None,
         "latency": stats([]),
@@ -41,7 +41,7 @@ def summarize_h2load(path: Path | None) -> dict[str, Any]:
     except OSError:
         return result
     requests = re.search(
-        r"requests:\s+(\d+) total,\s+\d+ started,\s+\d+ done,\s+"
+        r"requests:\s+\d+ total,\s+(\d+) started,\s+\d+ done,\s+"
         r"(\d+) succeeded,\s+\d+ failed,\s+\d+ errored,\s+(\d+) timeout",
         text,
     )
@@ -50,8 +50,21 @@ def summarize_h2load(path: Path | None) -> dict[str, Any]:
     if requests:
         result["available"] = True
         result["requests"] = int(requests.group(1))
-        result["http_success"] = int(requests.group(2))
+        succeeded = int(requests.group(2))
         result["timeouts"] = int(requests.group(3))
+        # h2load combines completed 2xx and 3xx in 'succeeded'. Its status
+        # histogram counts received headers, even for an interrupted stream.
+        if succeeded == 0:
+            result["http_success"] = 0
+        elif classes := re.search(
+            r"(?m)^[ \t]*status codes:[ \t]*(\d+) 2xx,[ \t]*(\d+) 3xx,"
+            r"[ \t]*\d+ 4xx,[ \t]*\d+ 5xx[ \t]*\r?$", text
+        ):
+            twoxx, redirects = map(int, classes.groups())
+            minimum = max(0, succeeded - redirects)
+            maximum = min(succeeded, twoxx)
+            if minimum == maximum and maximum <= result["requests"]:
+                result["http_success"] = maximum
     if finished:
         throughput = float(finished.group(1))
         if math.isfinite(throughput):

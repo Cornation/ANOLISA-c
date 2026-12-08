@@ -190,6 +190,88 @@ def test_h2load_request_count_without_rate_uses_valid_duration(tmp_path: Path) -
     assert summary["effective_qps"] == 2.0
 
 
+@pytest.mark.parametrize(
+    ("request_row", "status_row", "sent", "successes", "rate"),
+    [
+        (
+            "8 total, 5 started, 5 done, 4 succeeded, 4 failed, 3 errored, 0 timeout",
+            "2 2xx, 2 3xx, 1 4xx, 0 5xx",
+            5,
+            2,
+            0.4,
+        ),
+        (
+            "4 total, 4 started, 4 done, 4 succeeded, 0 failed, 0 errored, 0 timeout",
+            "0 2xx, 4 3xx, 0 4xx, 0 5xx",
+            4,
+            0,
+            0.0,
+        ),
+        (
+            "4 total, 4 started, 4 done, 3 succeeded, 1 failed, 1 errored, 0 timeout",
+            "4 2xx, 0 3xx, 0 4xx, 0 5xx",
+            4,
+            3,
+            0.75,
+        ),
+        (
+            "4 total, 4 started, 4 done, 3 succeeded, 1 failed, 1 errored, 0 timeout",
+            "2 2xx, 2 3xx, 0 4xx, 0 5xx",
+            4,
+            None,
+            None,
+        ),
+        (
+            "3 total, 0 started, 0 done, 0 succeeded, 3 failed, 3 errored, 0 timeout",
+            "0 2xx, 0 3xx, 0 4xx, 0 5xx",
+            0,
+            0,
+            None,
+        ),
+        (
+            "4 total, 4 started, 4 done, 4 succeeded, 0 failed, 0 errored, 0 timeout",
+            None,
+            4,
+            None,
+            None,
+        ),
+        (
+            "4 total, 4 started, 4 done, 4 succeeded, 0 failed, 0 errored, 0 timeout",
+            "4 2xx, 0 3xx, 0 4xx, 0 5xx",
+            4,
+            4,
+            1.0,
+        ),
+    ],
+)
+def test_h2load_reports_started_requests_and_completed_2xx(
+    tmp_path: Path,
+    request_row: str,
+    status_row: str | None,
+    sent: int,
+    successes: int | None,
+    rate: float | None,
+) -> None:
+    # h2load counts 2xx and 3xx together on successful stream completion.
+    # Its separate status classes count headers, including interrupted responses.
+    log = tmp_path / "h2load.txt"
+    lines = [f"requests: {request_row}"]
+    if status_row is not None:
+        lines.append(f"status codes: {status_row}")
+    log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    summary, report = run_report(tmp_path / "output", log=log, protocol="h2")
+    assert summary["sent_requests"] == sent
+    assert summary["successful_http_requests"] == successes
+    assert summary["http_success_rate"] == rate
+    errors = None if successes is None else sent - successes
+    assert summary["http_error_rate"] == (errors / sent if sent and errors is not None else None)
+    assert summary["effective_qps"] == pytest.approx(sent / 6)
+    assert (
+        f"| {sent} | {successes if successes is not None else '—'} | {errors if errors is not None else '—'} |"
+        in report
+    )
+
+
 @pytest.mark.parametrize("shape", ["missing", "empty", "unrecognized"])
 def test_h2load_without_a_request_or_throughput_measurement_is_unknown(
     tmp_path: Path, shape: str

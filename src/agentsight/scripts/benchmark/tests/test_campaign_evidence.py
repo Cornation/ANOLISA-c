@@ -75,6 +75,7 @@ def test_h2load_summary_preserves_protocol_specific_measurements(
         "finished in 1.10s, 90.83 req/s, 10.65KB/s\n"
         "requests: 100 total, 100 started, 100 done, 98 succeeded, 2 failed, "
         "1 errored, 1 timeout\n"
+        "status codes: 98 2xx, 0 3xx, 1 4xx, 0 5xx\n"
         "time for request: 120us 1.20s 12.50ms 2.00ms\n",
         encoding="utf-8",
     )

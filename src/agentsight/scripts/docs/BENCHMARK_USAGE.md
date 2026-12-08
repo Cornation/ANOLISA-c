@@ -115,6 +115,10 @@ before and after an optimization. Both affect retained data and stream lifetime.
 | `metrics.csv` | Process resources, when `--agentsight-pid` enables collection. |
 | `report.json` | Request-ID and Token reconciliation from SQLite or FFI callback receipts. |
 
+For HTTP/2 runs, `sent_requests` counts requests that h2load actually started. HTTP success counts
+completed 2xx responses. If the log cannot distinguish completed 2xx responses from redirects,
+the report shows an em dash and the JSON success and error rates are `null`.
+
 In `agent-summary.json`, check `distinct_agent_pids`, `peak_active_streams`,
 `average_active_streams`, `agents[].tokens_per_second`, and `passed`. Every
 Agent must receive output within the configured tolerance; peak overlap must
