@@ -89,6 +89,7 @@ def test_missing_selected_trace_reports_filename(tmp_path: Path) -> None:
 
 def test_unreadable_trace_preserves_cause(tmp_path: Path) -> None:
     path = tmp_path / "trace.json"
+    path.write_text("{}", encoding="utf-8")
     with patch.object(Path, "read_text", side_effect=PermissionError("read denied")):
         with pytest.raises(ExtractionError) as error:
             analyze_trace_files(tmp_path, trace_files=[path])

@@ -578,6 +578,11 @@ nesting limit, the reader logs the file and record number, skips that record,
 and continues. Check these warnings before comparing token totals because
 skipped turns do not contribute to the report.
 
+Within a case, trace analysis counts multiple names for the same file
+once, including hard links on filesystems that expose file identities.
+Independent copies still count separately, even with identical contents
+or session IDs. Linking a trace into another case keeps both cases.
+
 Concurrent recorders publish each completed session under a distinct `traceN.json` name.
 Analysis can run during recording and reads only numbered traces whose contents have
 been written and closed. On filesystems without hard links, run the same version of
